@@ -26,6 +26,7 @@ const COL_ORDENES   = "ordenesTrabajo";
 // ══ USUARIOS ══
 const USERS = {
     "mtto":       { password: "mtto12345",  role: "mantenimiento", nombre: "mtto" },
+    "Guillermo":       { password: "Guille1234",  role: "mantenimiento", nombre: "Guillermo" },
     "Javier":       { password: "mtto12345",  role: "mantenimiento", nombre: "Speroni" },
     "Joaquin":       { password: "mttoRomero",  role: "mantenimiento", nombre: "Girard" },
     "Manuel":       { password: "mttoRomero",  role: "mantenimiento", nombre: "Vidal" },
