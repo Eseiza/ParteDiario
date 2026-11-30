@@ -703,6 +703,21 @@
   <!-- TAB: ESTADÍSTICAS -->
   <div id="tab-stats" class="vis-panel" style="display:none;">
     <div class="app-content">
+      <div class="card stats-sector-filter">
+        <div class="ssf-head">
+          <div>
+            <div class="ssf-title">SECTORES A MOSTRAR</div>
+            <div class="ssf-sub" id="stats-sector-resumen">—</div>
+          </div>
+          <div class="ssf-actions">
+            <button type="button" class="btn btn-sm btn-outline" id="ssf-todos">TODOS</button>
+            <button type="button" class="btn btn-sm btn-outline" id="ssf-ninguno">NINGUNO</button>
+          </div>
+        </div>
+        <div class="ssf-chips" id="stats-sector-chips"></div>
+        <div class="ssf-nota">Aplica a los gráficos, KPIs y detalle de partes y novedades. Tocá un sector para mostrarlo u ocultarlo.</div>
+      </div>
+
       <div class="stats-block-title">PARTES DE MANTENIMIENTO</div>
       <div class="kpi-row">
         <div class="kpi"><div class="kpi-val" id="kpi-total-s">0</div><div class="kpi-label">Total</div></div>
@@ -711,8 +726,8 @@
         <div class="kpi kpi-prog"><div class="kpi-val" id="kpi-progreso-s">0</div><div class="kpi-label">En Proceso</div></div>
       </div>
       <div class="charts-row">
-        <div class="card chart-card"><div class="card-title">POR SECTOR</div><canvas id="chart-sectores"></canvas></div>
-        <div class="card chart-card"><div class="card-title">POR ESTADO</div><canvas id="chart-estados"></canvas></div>
+        <div class="card chart-card"><div class="card-title">POR SECTOR · DETALLE POR ESTADO</div><canvas id="chart-sectores"></canvas></div>
+        <div class="card chart-card"><div class="card-title">POR ESTADO · DETALLE POR SECTOR</div><canvas id="chart-estados"></canvas></div>
       </div>
 
       <div class="stats-block-title" style="margin-top:32px">NOVEDADES DE SUPERVISIÓN</div>
@@ -722,8 +737,8 @@
         <div class="kpi kpi-pend"><div class="kpi-val" id="kpi-nov-noresuelto">0</div><div class="kpi-label">Sin resolver</div></div>
       </div>
       <div class="charts-row">
-        <div class="card chart-card"><div class="card-title">POR TIPO</div><canvas id="chart-tipos"></canvas></div>
-        <div class="card chart-card"><div class="card-title">POR SECTOR</div><canvas id="chart-nov-sectores"></canvas></div>
+        <div class="card chart-card"><div class="card-title">POR TIPO · DETALLE POR SECTOR</div><canvas id="chart-tipos"></canvas></div>
+        <div class="card chart-card"><div class="card-title">POR SECTOR · DETALLE POR ESTADO</div><canvas id="chart-nov-sectores"></canvas></div>
       </div>
 
       <div class="stats-block-title" style="margin-top:32px">CONTROL DE PLANILLAS</div>
