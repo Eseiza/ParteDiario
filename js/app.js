@@ -284,23 +284,118 @@ function buildPartesHtml(arr) {
 }
 
 // ══ RENDER NOVEDADES ══
-function renderHistorialSup() {
-    const list = document.getElementById('historial-sup-list');
-    if (!list) return;
-    list.innerHTML = buildNovedadesHtml(state.novedades);
+function renderHistorialSup()  { renderListaNovedades('sup-nov',  'historial-sup-list'); }
+function renderNovedadesMtto() { renderListaNovedades('mtto-nov', 'mtto-novedades-list'); }
+function renderNovedadesVis()  { renderListaNovedades('vis-nov',  'novedades-vis-list'); }
+
+// ── Filtros de búsqueda de novedades (mismos filtros en Producción, Mantenimiento y Visualizador) ──
+const NOV_FILTROS = [
+    { pre: 'sup-nov',  list: 'historial-sup-list' },
+    { pre: 'mtto-nov', list: 'mtto-novedades-list' },
+    { pre: 'vis-nov',  list: 'novedades-vis-list' }
+];
+const normTxt = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+function initFiltrosNovedades() {
+    NOV_FILTROS.forEach(({ pre, list }) => {
+        const l = document.getElementById(list);
+        if (!l || document.getElementById(`${pre}-buscar`)) return;
+        const wrap = document.createElement('div');
+        wrap.innerHTML = `
+            <div class="filtros-inline filtros-nov">
+                <div class="fi-group fi-grow"><label>Buscar</label>
+                    <input type="search" id="${pre}-buscar" placeholder="Descripción, responsable, usuario, comentario..." autocomplete="off"></div>
+                <div class="fi-group"><label>Sector</label>
+                    <select id="${pre}-sector"><option value="">Todos</option></select></div>
+                <div class="fi-group"><label>Tipo</label>
+                    <select id="${pre}-tipo">
+                        <option value="">Todos</option>
+                        <option value="urgente">Urgente</option>
+                        <option value="problema">Problema</option>
+                        <option value="observacion">Observación</option>
+                    </select></div>
+                <div class="fi-group"><label>Estado</label>
+                    <select id="${pre}-estado">
+                        <option value="">Todos</option>
+                        <option value="si">Resuelto</option>
+                        <option value="en-curso">Se inició</option>
+                        <option value="no">Pendiente</option>
+                    </select></div>
+                <div class="fi-group"><label>Turno</label>
+                    <select id="${pre}-turno"><option value="">Todos</option></select></div>
+                <div class="fi-group"><label>Desde</label><input type="date" id="${pre}-desde"></div>
+                <div class="fi-group"><label>Hasta</label><input type="date" id="${pre}-hasta"></div>
+                <button type="button" class="btn btn-sm btn-outline" id="${pre}-limpiar" title="Limpiar filtros">✕</button>
+            </div>
+            <div class="nov-filtro-count" id="${pre}-count"></div>`;
+        l.parentNode.insertBefore(wrap, l);
+        const rerender = () => renderListaNovedades(pre, list);
+        ['buscar'].forEach(id => document.getElementById(`${pre}-${id}`).addEventListener('input', rerender));
+        ['sector', 'tipo', 'estado', 'turno', 'desde', 'hasta'].forEach(id =>
+            document.getElementById(`${pre}-${id}`).addEventListener('change', rerender));
+        document.getElementById(`${pre}-limpiar`).addEventListener('click', () => {
+            ['buscar', 'sector', 'tipo', 'estado', 'turno', 'desde', 'hasta'].forEach(id => { document.getElementById(`${pre}-${id}`).value = ''; });
+            rerender();
+        });
+    });
 }
 
-function renderNovedadesMtto() {
-    const list = document.getElementById('mtto-novedades-list');
-    if (!list) return;
-    list.innerHTML = buildNovedadesHtml(state.novedades);
+// Completa las opciones de Sector / Turno con lo que hay realmente cargado (conserva la selección)
+function actualizarOpcionesFiltroNov(pre) {
+    const completar = (id, valores, etiqueta = v => v) => {
+        const sel = document.getElementById(`${pre}-${id}`);
+        if (!sel) return;
+        const firma = valores.join('|');
+        if (sel.dataset.firma === firma) return;
+        const actual = sel.value;
+        sel.innerHTML = '<option value="">Todos</option>' + valores.map(v => `<option value="${escaparHTML(v)}">${escaparHTML(etiqueta(v))}</option>`).join('');
+        sel.value = valores.includes(actual) ? actual : '';
+        sel.dataset.firma = firma;
+    };
+    completar('sector', [...new Set(state.novedades.map(n => n.sector).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es')));
+    completar('turno',  [...new Set(state.novedades.map(n => n.turno).filter(Boolean))].sort(), v => v.charAt(0).toUpperCase() + v.slice(1));
 }
 
-function renderNovedadesVis() {
-    const list = document.getElementById('novedades-vis-list');
-    if (!list) return;
-    list.innerHTML = buildNovedadesHtml(state.novedades);
+function filtrarNovedades(pre) {
+    const v = id => document.getElementById(`${pre}-${id}`)?.value || '';
+    const q = normTxt(v('buscar').trim());
+    const sector = v('sector'), tipo = v('tipo'), estado = v('estado'), turno = v('turno');
+    const desde = v('desde') ? new Date(`${v('desde')}T00:00:00`).getTime() : 0;
+    const hasta = v('hasta') ? new Date(`${v('hasta')}T23:59:59.999`).getTime() : Infinity;
+    const tipoLabel = { problema: 'problema', observacion: 'observacion', urgente: 'urgente' };
+    return state.novedades.filter(n => {
+        if (sector && n.sector !== sector) return false;
+        if (tipo && n.tipo !== tipo) return false;
+        if (turno && n.turno !== turno) return false;
+        if (estado) {
+            const e = n.resuelto === 'si' ? 'si' : n.resuelto === 'en-curso' ? 'en-curso' : 'no';
+            if (e !== estado) return false;
+        }
+        const ts = n.timestamp || 0;
+        if (ts < desde || ts > hasta) return false;
+        if (q) {
+            const pajar = normTxt([
+                n.sector, n.descripcion, n.usuario, n.responsable, n.turno, n.fechaCorta, tipoLabel[n.tipo] || n.tipo,
+                n.usuarioActualizacion, ...(n.comentarios || []).flatMap(c => [c.usuario, c.texto])
+            ].join(' '));
+            if (!q.split(/\s+/).every(p => pajar.includes(p))) return false;
+        }
+        return true;
+    });
 }
+
+function renderListaNovedades(pre, listId) {
+    const list = document.getElementById(listId);
+    if (!list) return;
+    actualizarOpcionesFiltroNov(pre);
+    const total = state.novedades.length;
+    const lista = filtrarNovedades(pre);
+    const cnt = document.getElementById(`${pre}-count`);
+    if (cnt) cnt.textContent = total ? (lista.length === total ? `${total} novedades` : `${lista.length} de ${total} novedades`) : '';
+    list.innerHTML = lista.length ? buildNovedadesHtml(lista)
+        : emptyMsg(total ? 'Ninguna novedad coincide con los filtros.' : 'Sin novedades.');
+}
+initFiltrosNovedades();
 
 function buildNovedadesHtml(arr) {
     if (!arr.length) return emptyMsg('Sin novedades.');
@@ -1493,7 +1588,7 @@ function actualizarKpis() {
 
 function actualizarKpisStats() {
     const el = id => document.getElementById(id);
-    const arr = state.partesFiltrados;
+    const arr = statsPartes();
     const enProceso = arr.filter(x => x.estado === 'en-proceso' || x.estado === 'en-progreso').length;
     if (el('kpi-total-s')) {
         el('kpi-total-s').textContent       = arr.length;
@@ -1506,11 +1601,54 @@ function actualizarKpisStats() {
 function actualizarKpisNov() {
     const el = id => document.getElementById(id);
     if (!el('kpi-nov-total')) return;
-    const arr = state.novedades;
+    const arr = statsNov();
     el('kpi-nov-total').textContent      = arr.length;
     el('kpi-nov-urgente').textContent    = arr.filter(x => x.tipo === 'urgente').length;
     el('kpi-nov-noresuelto').textContent = arr.filter(x => x.resuelto !== 'si').length;
 }
+
+// ══ FILTRO DE SECTORES (ESTADÍSTICAS) ══
+// Sectores desmarcados: se ocultan en KPIs, gráficos y detalle de partes y novedades.
+const statsSectOcultos = new Set();
+const SECTOR_PALETA = ['#e8452c', '#f5b324', '#63b167', '#60a5fa', '#c084fc', '#2dd4bf', '#fb923c', '#f472b6', '#a3e635', '#38bdf8', '#facc15', '#94a3b8'];
+const statsPartes = () => state.partesFiltrados.filter(p => !statsSectOcultos.has(p.sector));
+const statsNov    = () => state.novedades.filter(n => !statsSectOcultos.has(n.sector));
+const statsSectoresTodos = () => [...new Set([...state.partesFiltrados, ...state.novedades].map(x => x.sector).filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b, 'es'));
+// Color fijo por sector (según su lugar en la lista completa, no cambia al ocultar otros)
+const sectorColor = s => SECTOR_PALETA[Math.max(0, statsSectoresTodos().indexOf(s)) % SECTOR_PALETA.length];
+
+function renderStatsSectorChips() {
+    const box = document.getElementById('stats-sector-chips');
+    if (!box) return;
+    const todos = statsSectoresTodos();
+    // limpiar sectores que ya no existen
+    [...statsSectOcultos].forEach(s => { if (!todos.includes(s)) statsSectOcultos.delete(s); });
+    if (!todos.length) { box.innerHTML = '<span class="ssf-vacio">Sin sectores cargados todavía.</span>'; return; }
+    const cuenta = s => state.partesFiltrados.filter(p => p.sector === s).length + state.novedades.filter(n => n.sector === s).length;
+    box.innerHTML = todos.map(s => `
+        <button type="button" class="ssf-chip${statsSectOcultos.has(s) ? ' off' : ''}" data-sector="${encodeURIComponent(s)}" aria-pressed="${!statsSectOcultos.has(s)}">
+            <i style="background:${sectorColor(s)}"></i>${escaparHTML(s)}<em>${cuenta(s)}</em>
+        </button>`).join('');
+    const resumen = document.getElementById('stats-sector-resumen');
+    if (resumen) resumen.textContent = statsSectOcultos.size ? `${todos.length - statsSectOcultos.size} de ${todos.length} sectores` : `Todos los sectores (${todos.length})`;
+}
+
+function refrescarStatsSectores() {
+    actualizarKpisStats();
+    actualizarKpisNov();
+    renderCharts();
+}
+
+document.getElementById('stats-sector-chips')?.addEventListener('click', e => {
+    const b = e.target.closest('.ssf-chip');
+    if (!b) return;
+    const s = decodeURIComponent(b.dataset.sector);
+    if (statsSectOcultos.has(s)) statsSectOcultos.delete(s); else statsSectOcultos.add(s);
+    refrescarStatsSectores();
+});
+document.getElementById('ssf-todos')?.addEventListener('click', () => { statsSectOcultos.clear(); refrescarStatsSectores(); });
+document.getElementById('ssf-ninguno')?.addEventListener('click', () => { statsSectoresTodos().forEach(s => statsSectOcultos.add(s)); refrescarStatsSectores(); });
 
 // ══ CHARTS ══
 let charts = {};
@@ -1521,15 +1659,14 @@ function renderStatsSectoresList() {
     if (!el) return;
     // Por sector: partes de mantenimiento + novedades de producción (con el estado que les dejó mantenimiento)
     const map = {};
-    const get = s => map[s] || (map[s] = { partes: 0, nov: 0, si: 0, curso: 0, no: 0, atendidas: 0 });
-    state.partesFiltrados.forEach(p => { get(p.sector).partes++; });
-    state.novedades.forEach(n => {
+    const get = s => map[s] || (map[s] = { partes: 0, nov: 0, si: 0, curso: 0, no: 0 });
+    statsPartes().forEach(p => { get(p.sector).partes++; });
+    statsNov().forEach(n => {
         const s = get(n.sector);
         s.nov++;
         if (n.resuelto === 'si') s.si++;
         else if (n.resuelto === 'en-curso') s.curso++;
         else s.no++;
-        if (n.usuarioActualizacion) s.atendidas++; // estado actualizado por mantenimiento
     });
     const entries = Object.entries(map).sort((a, b) => (b[1].partes + b[1].nov) - (a[1].partes + a[1].nov));
     const max = entries[0] ? (entries[0][1].partes + entries[0][1].nov) || 1 : 1;
@@ -1549,8 +1686,7 @@ function renderStatsSectoresList() {
                 <span class="sdc">${s.nov} novedades</span>
                 <span class="novedad-resuelto si">${s.si} RESUELTAS</span>
                 <span class="novedad-resuelto en-curso">${s.curso} SE INICIÓ</span>
-                <span class="novedad-resuelto no">${s.no} PENDIENTES</span>
-                ${s.atendidas ? `<span class="sdc sdc-mtto">${s.atendidas} atendidas por MTTO</span>` : ''}` : ''}
+                <span class="novedad-resuelto no">${s.no} PENDIENTES</span>` : ''}
             </div>
         </div>`;
     }).join('');
@@ -1560,64 +1696,96 @@ function renderStatsSectoresList() {
 function renderCharts() {
     Object.values(charts).forEach(c => c.destroy());
     charts = {};
+    renderStatsSectorChips();
     renderStatsSectoresList();
     const gridColor   = '#40444b55';
     const tickStyle   = { color: '#8e9297', font: { family: 'DM Mono', size: 10 } };
     const legendStyle = { labels: { color: '#8e9297', font: { family: 'DM Mono', size: 11 }, padding: 16, boxWidth: 12 } };
 
+    const partes = statsPartes();
+    const novs   = statsNov();
+    const esEnProceso = x => x.estado === 'en-proceso' || x.estado === 'en-progreso';
+    const sectoresDe = arr => [...new Set(arr.map(x => x.sector).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
+
+    // Barras apiladas: una serie por sector (detalle por sector en cada categoría)
+    const seriesPorSector = (arr, cats) => sectoresDe(arr).map(sec => ({
+        label: sec,
+        data: cats.map(c => arr.filter(x => x.sector === sec && c.match(x)).length),
+        backgroundColor: sectorColor(sec) + '99', borderColor: sectorColor(sec), borderWidth: 1, borderRadius: 2
+    }));
+    // Barras apiladas: una serie por categoría (estado / tipo) en cada sector
+    const seriesPorCategoria = (arr, sectores, cats) => cats.map(c => ({
+        label: c.label,
+        data: sectores.map(s => arr.filter(x => x.sector === s && c.match(x)).length),
+        backgroundColor: c.bg, borderColor: c.bd, borderWidth: 1, borderRadius: 2
+    }));
+    const opcionesApiladas = () => ({
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+            legend: legendStyle,
+            tooltip: { filter: it => it.parsed.y > 0, callbacks: { footer: its => its.length > 1 ? 'Total: ' + its.reduce((a, i) => a + i.parsed.y, 0) : '' } }
+        },
+        scales: {
+            x: { stacked: true, ticks: tickStyle, grid: { color: gridColor } },
+            y: { stacked: true, ticks: { ...tickStyle, stepSize: 1 }, grid: { color: gridColor }, beginAtZero: true }
+        }
+    });
+
+    const ESTADOS = [
+        { label: 'Completado', match: x => x.estado === 'completado', bg: '#2d4a2e', bd: '#63b167' },
+        { label: 'Pendiente',  match: x => x.estado === 'pendiente',  bg: '#66261d', bd: '#ff6b57' },
+        { label: 'En proceso', match: esEnProceso,                    bg: '#5c4a14', bd: '#f5b324' }
+    ];
+    const TIPOS = [
+        { label: 'Urgente',     match: x => x.tipo === 'urgente',     bg: '#66261d', bd: '#ff6b57' },
+        { label: 'Problema',    match: x => x.tipo === 'problema',    bg: '#5c4a14', bd: '#f5b324' },
+        { label: 'Observación', match: x => x.tipo === 'observacion', bg: '#1e3a5f', bd: '#60a5fa' }
+    ];
+
+    // PARTES · por sector (apilado por estado)
     const cSec = document.getElementById('chart-sectores');
     if (cSec) {
-        const map = {};
-        state.partesFiltrados.forEach(p => { map[p.sector] = (map[p.sector]||0) + 1; });
+        const sectores = sectoresDe(partes);
         charts.sectores = new Chart(cSec, {
             type: 'bar',
-            data: { labels: Object.keys(map), datasets:[{ data:Object.values(map), backgroundColor:'#e8452c66', borderColor:'#e8452c', borderWidth:1, borderRadius:2 }] },
-            options: { plugins:{legend:{display:false}}, scales:{ x:{ticks:tickStyle,grid:{color:gridColor}}, y:{ticks:{...tickStyle,stepSize:1},grid:{color:gridColor},beginAtZero:true} } }
+            data: { labels: sectores, datasets: seriesPorCategoria(partes, sectores, ESTADOS) },
+            options: opcionesApiladas()
         });
     }
 
+    // PARTES · por estado (apilado por sector)
     const cEst = document.getElementById('chart-estados');
     if (cEst) {
-        const enProceso = state.partesFiltrados.filter(x => x.estado === 'en-proceso' || x.estado === 'en-progreso').length;
         charts.estados = new Chart(cEst, {
-            type: 'doughnut',
-            data: { labels:['Completado','Pendiente','En Proceso'], datasets:[{ data:[
-                state.partesFiltrados.filter(x=>x.estado==='completado').length,
-                state.partesFiltrados.filter(x=>x.estado==='pendiente').length,
-                enProceso
-            ], backgroundColor:['#2d4a2e','#66261d','#5c4a14'], borderColor:['#63b167','#ff6b57','#f5b324'], borderWidth:1 }] },
-            options: { plugins:{legend:legendStyle} }
+            type: 'bar',
+            data: { labels: ESTADOS.map(e => e.label), datasets: seriesPorSector(partes, ESTADOS) },
+            options: opcionesApiladas()
         });
     }
 
+    // NOVEDADES · por tipo (apilado por sector)
     const cTipo = document.getElementById('chart-tipos');
     if (cTipo) {
         charts.tipos = new Chart(cTipo, {
-            type: 'doughnut',
-            data: { labels:['Problema','Observación','Urgente'], datasets:[{ data:[
-                state.novedades.filter(x=>x.tipo==='problema').length,
-                state.novedades.filter(x=>x.tipo==='observacion').length,
-                state.novedades.filter(x=>x.tipo==='urgente').length
-            ], backgroundColor:['#5c4a14','#1e3a5f','#66261d'], borderColor:['#f5b324','#60a5fa','#ff6b57'], borderWidth:1 }] },
-            options: { plugins:{legend:legendStyle} }
+            type: 'bar',
+            data: { labels: TIPOS.map(t => t.label), datasets: seriesPorSector(novs, TIPOS) },
+            options: opcionesApiladas()
         });
     }
 
+    // NOVEDADES · por sector (apilado por estado; el estado lo actualiza mantenimiento)
     const cNovSec = document.getElementById('chart-nov-sectores');
     if (cNovSec) {
-        // Apilado por estado (el estado lo actualiza mantenimiento)
-        const sectores = [...new Set(state.novedades.map(n => n.sector))];
-        const cuenta = (sec, est) => state.novedades.filter(n => n.sector === sec &&
-            (est === 'si' ? n.resuelto === 'si' : est === 'en-curso' ? n.resuelto === 'en-curso' : (n.resuelto !== 'si' && n.resuelto !== 'en-curso'))).length;
-        const ds = (label, est, bg, bd) => ({ label, data: sectores.map(s => cuenta(s, est)), backgroundColor: bg, borderColor: bd, borderWidth: 1, borderRadius: 2 });
+        const sectores = sectoresDe(novs);
+        const NOV_ESTADOS = [
+            { label: 'Resuelto',  match: n => n.resuelto === 'si',        bg: '#2d4a2e', bd: '#63b167' },
+            { label: 'Se inició', match: n => n.resuelto === 'en-curso',  bg: '#5c4a14', bd: '#f5b324' },
+            { label: 'Pendiente', match: n => n.resuelto !== 'si' && n.resuelto !== 'en-curso', bg: '#66261d', bd: '#ff6b57' }
+        ];
         charts.novSectores = new Chart(cNovSec, {
             type: 'bar',
-            data: { labels: sectores, datasets: [
-                ds('Resuelto',   'si',       '#2d4a2e', '#63b167'),
-                ds('Se inició',  'en-curso', '#5c4a14', '#f5b324'),
-                ds('Pendiente',  'no',       '#66261d', '#ff6b57')
-            ] },
-            options: { plugins:{legend:legendStyle}, scales:{ x:{stacked:true,ticks:tickStyle,grid:{color:gridColor}}, y:{stacked:true,ticks:{...tickStyle,stepSize:1},grid:{color:gridColor},beginAtZero:true} } }
+            data: { labels: sectores, datasets: seriesPorCategoria(novs, sectores, NOV_ESTADOS) },
+            options: opcionesApiladas()
         });
     }
     plRenderCharts();
@@ -1920,7 +2088,15 @@ const PL_CHARTS = [
         { k: 'tArranque', l: 'Temp. de arranque (°C)',        c: '#ff6d01', y: 'y2' },
         { k: 'tCorte',    l: 'Temp. de corte (°C)',           c: '#ea4335', y: 'y2' }
     ]},
-    { id: 'caldera-ablandadores', tipo: 'caldera', y1: 'Dureza (mg/l)', series: [
+    { id: 'caldera-ablandadores', tipo: 'caldera', y1: 'Dureza (mg/l)', cero: true,
+      porEquipo: 'ablNroEquipo',
+      extra: [
+        { k: 'ablNroEquipo', l: 'Equipo / Tacho' },
+        { k: 'ablEstadoSal', l: 'Estado de sal / general' },
+        { k: 'ablAgregaSal', l: '¿Agrega sal?' },
+        { k: 'ablRealizo',   l: 'Estado / Realizó' }
+      ],
+      series: [
         { k: 'ablDureza', l: 'Dureza (mg/l)', c: '#4285f4' }
     ]},
     { id: 'caldera-sorbato', tipo: 'caldera', y1: 'Agua / Alcohol (L)', y2: 'Sorbato (kg) · Cítrico · Horas', series: [
@@ -1960,6 +2136,8 @@ const PL_CHARTS = [
     ]}
 ];
 
+const PL_COLORES = ['#4285f4', '#ea4335', '#34a853', '#fbbc04', '#ff6d01', '#46bdc6', '#9c27b0', '#795548'];
+
 function plRenderCharts() {
     const rango = parseInt(document.getElementById('pl-rango')?.value ?? '30', 10);
     const desde = rango ? Date.now() - rango * 86400000 : 0;
@@ -1973,25 +2151,42 @@ function plRenderCharts() {
         const key = 'pl' + cfg.id;
         if (charts[key]) { charts[key].destroy(); delete charts[key]; }
 
+        // Solo registros que tienen algún dato de este gráfico (la planilla de Caldera guarda
+        // Ingea + Ablandadores + Sorbato juntos y cada carga puede traer solo una parte)
         const regs = planillas
-            .filter(p => p.tipo === cfg.tipo && p.fecha && new Date(`${p.fecha}T${p.hora || '00:00'}`).getTime() >= desde)
+            .filter(p => p.tipo === cfg.tipo && p.fecha && new Date(`${p.fecha}T${p.hora || '00:00'}`).getTime() >= desde
+                && cfg.series.some(s => typeof p.datos?.[s.k] === 'number'))
             .sort((a, b) => `${a.fecha}T${a.hora}`.localeCompare(`${b.fecha}T${b.hora}`));
 
         const labels = regs.map(p => {
             const [y, m, d] = p.fecha.split('-');
             return `${d}/${m} ${p.hora || ''}`.trim();
         });
-        const datasets = cfg.series.map(s => ({
+        let seriesCfg = cfg.series.map(s => ({ ...s, eq: null }));
+        if (cfg.porEquipo) {
+            // Una línea por equipo / tacho (cada ablandador tiene su propia dureza)
+            const eqKey = p => String(p.datos?.[cfg.porEquipo] ?? '').trim();
+            const equipos = new Map();
+            regs.forEach(p => { const k = eqKey(p).toLowerCase(); if (!equipos.has(k)) equipos.set(k, eqKey(p) || 'Sin equipo'); });
+            const base = cfg.series[0];
+            seriesCfg = [...equipos.entries()].map(([k, nombre], i) => ({
+                ...base, eq: k, l: `${nombre} · ${base.l}`, c: PL_COLORES[i % PL_COLORES.length]
+            }));
+        }
+        const datasets = seriesCfg.map(s => ({
             label: s.l,
-            data: regs.map(p => (typeof p.datos?.[s.k] === 'number' ? p.datos[s.k] : null)),
+            data: regs.map(p => {
+                if (s.eq !== null && String(p.datos?.[cfg.porEquipo] ?? '').trim().toLowerCase() !== s.eq) return null;
+                return typeof p.datos?.[s.k] === 'number' ? p.datos[s.k] : null;
+            }),
             borderColor: s.c, backgroundColor: s.c, yAxisID: s.y || 'y',
-            borderWidth: 1.5, pointRadius: 1.5, pointHoverRadius: 4, tension: .2, spanGaps: true
+            borderWidth: 1.5, pointRadius: 3, pointHoverRadius: 5, tension: .2, spanGaps: true
         })).filter(d => d.data.some(v => v !== null));
 
         const usaY2 = datasets.some(d => d.yAxisID === 'y2');
         const scales = {
             x: { ticks: { ...tick, maxRotation: 90, minRotation: 60, autoSkip: true, maxTicksLimit: 40 }, grid: { color: gridColor } },
-            y: { position: 'left', ticks: tick, grid: { color: gridColor }, ...(cfg.y1 ? { title: tituloEje(cfg.y1) } : {}) }
+            y: { position: 'left', ticks: tick, grid: { color: gridColor }, ...(cfg.cero ? { beginAtZero: true } : {}), ...(cfg.y1 ? { title: tituloEje(cfg.y1) } : {}) }
         };
         if (usaY2) scales.y2 = { position: 'right', ticks: tick, grid: { drawOnChartArea: false }, ...(cfg.y2 ? { title: tituloEje(cfg.y2) } : {}) };
 
@@ -2001,7 +2196,15 @@ function plRenderCharts() {
             options: {
                 responsive: true, maintainAspectRatio: false,
                 interaction: { mode: 'index', intersect: false },
-                plugins: { legend: { position: 'bottom', labels: { color: '#8e9297', font: { family: 'DM Mono', size: 11 }, padding: 14, boxWidth: 12 } } },
+                plugins: {
+                    legend: { position: 'bottom', labels: { color: '#8e9297', font: { family: 'DM Mono', size: 11 }, padding: 14, boxWidth: 12 } },
+                    tooltip: cfg.extra ? { callbacks: { afterBody: its => {
+                        const p = regs[its[0]?.dataIndex];
+                        if (!p) return '';
+                        return cfg.extra.filter(e => p.datos?.[e.k] !== undefined && p.datos[e.k] !== '')
+                            .map(e => `${e.l}: ${p.datos[e.k]}`).concat(p.responsable ? [`Responsable: ${p.responsable}`] : []);
+                    } } } : {}
+                },
                 scales
             }
         });
