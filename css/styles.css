@@ -583,7 +583,6 @@ select { cursor: pointer; }
 .sector-det { margin-bottom: 14px; }
 .sector-det-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; align-items: center; }
 .sdc { font-family: var(--font-mono); font-size: 9px; color: var(--muted); padding: 3px 7px; border: 1px solid var(--border); border-radius: 6px; }
-.sdc-mtto { color: var(--accent2); border-color: #5c4a14; }
 .btn-editar-nov {
   background: var(--accent2); color: #111; border: none; border-radius: var(--r-sm);
   padding: 6px 12px; font-family: var(--font-mono); font-size: 11px; font-weight: 700;
@@ -685,3 +684,30 @@ input[type="date"]::-webkit-calendar-picker-indicator, input[type="time"]::-webk
 
 
 /* Selectores contextuales: compactos e integrados al encabezado de cada vista */
+
+/* ══ FILTROS DE NOVEDADES ══ */
+.filtros-nov { margin-bottom: 6px; }
+.fi-grow { flex: 2 1 220px; }
+.filtros-nov input[type="search"] { -webkit-appearance: none; appearance: none; }
+.nov-filtro-count { font-family: var(--font-mono); font-size: 10px; color: var(--muted); letter-spacing: 1px; text-transform: uppercase; margin: 0 2px 12px; min-height: 12px; }
+
+/* ══ ESTADÍSTICAS · FILTRO DE SECTORES ══ */
+.stats-sector-filter { margin-bottom: 22px; }
+.ssf-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.ssf-title { font-family: var(--font-mono); font-size: 11px; color: var(--muted); letter-spacing: 2px; }
+.ssf-sub { font-family: var(--font-mono); font-size: 10px; color: var(--accent2); margin-top: 4px; }
+.ssf-actions { display: flex; gap: 6px; }
+.ssf-actions .btn { width: auto; }
+.ssf-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.ssf-chip {
+  display: inline-flex; align-items: center; gap: 7px;
+  background: var(--surface2); color: var(--text); border: 1px solid var(--border); border-radius: 999px;
+  padding: 6px 12px; font-family: var(--font-mono); font-size: 11px; cursor: pointer; transition: .15s;
+}
+.ssf-chip i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.ssf-chip em { font-style: normal; color: var(--muted); font-size: 10px; }
+.ssf-chip.off { opacity: .45; text-decoration: line-through; background: transparent; }
+.ssf-chip.off i { filter: grayscale(1); }
+.ssf-chip:hover { border-color: var(--muted); }
+.ssf-nota { font-size: 11px; color: var(--muted); margin-top: 10px; }
+.ssf-vacio { font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
