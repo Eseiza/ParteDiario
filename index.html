@@ -282,8 +282,8 @@
 
         <div class="card">
           <div class="field">
-            <label>Día de trabajo</label>
-            <input type="date" id="ot-fecha">
+            <label>Título</label>
+            <input type="text" id="ot-titulo" placeholder="Título de la OT...">
           </div>
 
           <div class="form-grid">
@@ -312,12 +312,12 @@
           </div>
         </div>
 
-        <div class="list-label">TAREAS</div>
-        <div id="ot-items"></div>
+        <div class="list-label">DÍAS DE TRABAJO</div>
+        <div id="ot-dias"></div>
 
-        <button type="button" class="btn-ot-add" id="ot-btn-add">
+        <button type="button" class="btn-ot-add" id="ot-btn-dia">
           <span class="ot-add-icon">+</span>
-          <span>NUEVO ÍTEM</span>
+          <span>NUEVO DÍA</span>
         </button>
 
         <button class="btn btn-green" id="btn-guardar-orden" style="margin-top:16px;">REGISTRAR ORDEN DE TRABAJO</button>
@@ -333,7 +333,7 @@
           <div class="form-grid">
             <div class="field">
               <label>Buscar</label>
-              <input type="text" id="registro-ot-buscar" placeholder="N° OT, trabajador o descripción...">
+              <input type="text" id="registro-ot-buscar" placeholder="N° OT, título, trabajador o descripción...">
             </div>
             <div class="field">
               <label>Fecha</label>
@@ -662,7 +662,7 @@
         <div class="form-grid">
           <div class="field">
             <label>Buscar</label>
-            <input type="text" id="admin-registro-ot-buscar" placeholder="N° OT, trabajador o descripción...">
+            <input type="text" id="admin-registro-ot-buscar" placeholder="N° OT, título, trabajador o descripción...">
           </div>
           <div class="field">
             <label>Fecha</label>
