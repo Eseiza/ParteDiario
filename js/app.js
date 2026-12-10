@@ -746,8 +746,39 @@ function hoyISO() {
     return d.toISOString().slice(0, 10);
 }
 
-function otAgregarItem() {
-    const cont = document.getElementById('ot-items');
+// Cada OT se arma por días: se elige la fecha, se cargan ítems, y se puede
+// agregar otro día (con su propia fecha) y seguir cargando ítems.
+function otAgregarDia(fecha) {
+    const cont = document.getElementById('ot-dias');
+    if (!cont) return null;
+    const dia = document.createElement('div');
+    dia.className = 'ot-dia';
+    dia.innerHTML = `
+        <div class="ot-dia-head">
+            <div class="field ot-dia-field">
+                <label class="ot-dia-num">Día de trabajo</label>
+                <input type="date" class="ot-dia-fecha" value="${fecha || hoyISO()}">
+            </div>
+            <button type="button" class="ot-item-del ot-dia-del" title="Quitar día">✕</button>
+        </div>
+        <div class="ot-dia-items"></div>
+        <button type="button" class="btn-ot-add ot-dia-add">
+            <span class="ot-add-icon">+</span>
+            <span>NUEVO ÍTEM</span>
+        </button>`;
+    dia.querySelector('.ot-dia-del').addEventListener('click', () => {
+        dia.remove();
+        otRenumerarDias();
+    });
+    dia.querySelector('.ot-dia-add').addEventListener('click', () => otAgregarItem(dia));
+    cont.appendChild(dia);
+    otAgregarItem(dia);
+    otRenumerarDias();
+    return dia;
+}
+
+function otAgregarItem(dia) {
+    const cont = dia.querySelector('.ot-dia-items');
     if (!cont) return;
     const item = document.createElement('div');
     item.className = 'ot-item';
@@ -776,52 +807,67 @@ function otAgregarItem() {
         </div>`;
     item.querySelector('.ot-item-del').addEventListener('click', () => {
         item.remove();
-        otRenumerarItems();
+        otRenumerarItems(dia);
     });
     cont.appendChild(item);
-    otRenumerarItems();
+    otRenumerarItems(dia);
 }
 
-function otRenumerarItems() {
-    const items = document.querySelectorAll('#ot-items .ot-item');
+function otRenumerarItems(dia) {
+    const items = dia.querySelectorAll('.ot-item');
     items.forEach((it, i) => {
         it.querySelector('.ot-item-num').textContent = 'ÍTEM ' + (i + 1);
-        // con un solo ítem no tiene sentido poder borrarlo
+        // con un solo ítem en el día no tiene sentido poder borrarlo
         it.querySelector('.ot-item-del').style.display = items.length > 1 ? '' : 'none';
     });
 }
 
+function otRenumerarDias() {
+    const dias = document.querySelectorAll('#ot-dias .ot-dia');
+    dias.forEach((d, i) => {
+        d.querySelector('.ot-dia-num').textContent = 'Día de trabajo · DÍA ' + (i + 1);
+        d.querySelector('.ot-dia-del').style.display = dias.length > 1 ? '' : 'none';
+    });
+}
+
 function otReset() {
-    document.getElementById('ot-fecha').value = hoyISO();
+    document.getElementById('ot-titulo').value = '';
     document.getElementById('ot-proveedor').value = '';
     document.getElementById('ot-proveedor-otro').value = '';
     document.getElementById('ot-proveedor-otro').style.display = 'none';
     document.getElementById('ot-tecnico').value = '';
     document.getElementById('ot-tecnico-otro').value = '';
     document.getElementById('ot-tecnico-otro').style.display = 'none';
-    document.getElementById('ot-items').innerHTML = '';
-    otAgregarItem();
+    document.getElementById('ot-dias').innerHTML = '';
+    otAgregarDia();
 }
 
-if (document.getElementById('ot-items')) {
+if (document.getElementById('ot-dias')) {
     otReset();
-    document.getElementById('ot-btn-add').addEventListener('click', otAgregarItem);
+    document.getElementById('ot-btn-dia').addEventListener('click', () => {
+        // el nuevo día arranca con la fecha del último cargado
+        const fechas = document.querySelectorAll('#ot-dias .ot-dia-fecha');
+        const ultima = fechas.length ? fechas[fechas.length - 1].value : '';
+        const nuevo = otAgregarDia(ultima || hoyISO());
+        nuevo?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
 }
 
 document.getElementById('btn-guardar-orden')?.addEventListener('click', async () => {
-    const fecha = document.getElementById('ot-fecha').value;
+    const titulo = document.getElementById('ot-titulo').value.trim();
     const proveedor = obtenerValorConOtro('ot-proveedor', 'ot-proveedor-otro');
     const trabajador = obtenerValorConOtro('ot-tecnico', 'ot-tecnico-otro');
 
-    const items = [...document.querySelectorAll('#ot-items .ot-item')].map(it => ({
+    const items = [...document.querySelectorAll('#ot-dias .ot-item')].map(it => ({
         ot: it.querySelector('.ot-numero').value.trim(),
+        fecha: it.closest('.ot-dia').querySelector('.ot-dia-fecha').value,
         descripcion: it.querySelector('.ot-descripcion').value.trim(),
         horaInicio: it.querySelector('.ot-hora-inicio').value,
         horaFin: it.querySelector('.ot-hora-fin').value
     }));
 
-    const incompleto = items.some(i => !i.ot || !i.descripcion || !i.horaInicio || !i.horaFin);
-    if (!fecha || !proveedor || !trabajador || !items.length || incompleto) {
+    const incompleto = items.some(i => !i.ot || !i.fecha || !i.descripcion || !i.horaInicio || !i.horaFin);
+    if (!titulo || !proveedor || !trabajador || !items.length || incompleto) {
         showToast('Faltan datos obligatorios', true); return;
     }
 
@@ -829,11 +875,15 @@ document.getElementById('btn-guardar-orden')?.addEventListener('click', async ()
     btn.disabled = true;
     btn.textContent = 'GUARDANDO...';
     try {
+        // La fecha ahora se carga por OT; a nivel documento queda la más antigua
+        // para mantener el orden y la compatibilidad con registros anteriores.
+        const fecha = items.map(i => i.fecha).sort()[0];
         const [y, m, d] = fecha.split('-');
         await addDoc(collection(db, COL_ORDENES), {
             timestamp: Date.now(),
             fechaTrabajo: fecha,                 // AAAA-MM-DD (ordenable)
             fechaCorta: `${d}/${m}/${y}`,
+            titulo,
             proveedor,
             trabajadorTerciarizado: trabajador,
             items,
@@ -882,6 +932,19 @@ function cargarRegistroOT() {
     suscribirRegistroOT();
 }
 
+function otFechaCorta(iso) {
+    if (!iso) return '';
+    const [y, m, d] = iso.split('-');
+    return `${d}/${m}/${y}`;
+}
+
+// Coincide por la fecha de algún ítem; los registros viejos (sin fecha por ítem) usan la del documento
+function otTieneFecha(o, fecha) {
+    const items = Array.isArray(o.items) ? o.items : [];
+    if (items.some(i => i.fecha)) return items.some(i => i.fecha === fecha);
+    return o.fechaTrabajo === fecha;
+}
+
 function renderRegistroOT(prefix = '') {
     const base = prefix ? 'admin-registro-ot-' : 'registro-ot-';
     const lista = document.getElementById(base + 'list');
@@ -892,11 +955,11 @@ function renderRegistroOT(prefix = '') {
     const fecha = document.getElementById(base + 'fecha')?.value || '';
 
     const filtradas = registroOT.filter(o => {
-        if (fecha && o.fechaTrabajo !== fecha) return false;
+        if (fecha && !otTieneFecha(o, fecha)) return false;
         if (!buscar) return true;
         const texto = [
-            o.proveedor, o.trabajadorTerciarizado, o.usuarioCreador,
-            ...(o.items || []).flatMap(i => [i.ot, i.descripcion, i.horaInicio, i.horaFin])
+            o.titulo, o.proveedor, o.trabajadorTerciarizado, o.usuarioCreador,
+            ...(o.items || []).flatMap(i => [i.ot, i.titulo, i.descripcion, i.horaInicio, i.horaFin])
         ].join(' ').toLowerCase();
         return texto.includes(buscar);
     });
@@ -912,14 +975,18 @@ function renderRegistroOT(prefix = '') {
         const tareas = items.map(i => `
             <div class="registro-ot-item">
                 <div><span class="registro-ot-label">OT</span> ${escaparHTML(i.ot || '—')}</div>
-                <div class="registro-ot-desc">${escaparHTML(i.descripcion || 'Sin descripción')}</div>
-                <div class="registro-ot-horas">${escaparHTML(i.horaInicio || '—')} → ${escaparHTML(i.horaFin || '—')}</div>
+                <div>
+                    ${i.titulo ? `<div class="registro-ot-titulo">${escaparHTML(i.titulo)}</div>` : ''}
+                    <div class="registro-ot-desc">${escaparHTML(i.descripcion || 'Sin descripción')}</div>
+                </div>
+                <div class="registro-ot-horas">${i.fecha ? escaparHTML(otFechaCorta(i.fecha)) + '<br>' : ''}${escaparHTML(i.horaInicio || '—')} → ${escaparHTML(i.horaFin || '—')}</div>
             </div>`).join('');
 
         return `
         <div class="registro-ot-card">
             <div class="registro-ot-head">
                 <div>
+                    ${o.titulo ? `<div class="registro-ot-titulo registro-ot-titulo-head">${escaparHTML(o.titulo)}</div>` : ''}
                     <div class="registro-ot-date">${escaparHTML(o.fechaCorta || o.fechaTrabajo || 'Sin fecha')}</div>
                     <div class="registro-ot-worker">${escaparHTML(o.trabajadorTerciarizado || 'Sin trabajador')}</div>
                 </div>
