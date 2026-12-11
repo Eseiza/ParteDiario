@@ -360,6 +360,19 @@
             <option value="todos">Todos</option>
           </select>
         </div>
+        <div class="fi-group">
+          <label>Persona</label>
+          <input type="text" id="historial-persona" list="personas-mtto" placeholder="Escribir nombre..." autocomplete="off">
+        </div>
+        <datalist id="personas-mtto">
+          <option value="Ignacio Ledesma"></option>
+          <option value="Manuel Vidal"></option>
+          <option value="Juan Manuel Cappelletti"></option>
+          <option value="Mateo Piedra"></option>
+          <option value="Joaquin Girard"></option>
+          <option value="Matias Liway"></option>
+          <option value="Javier Speroni"></option>
+        </datalist>
       </div>
 
       <div class="list-label">NOTIFICACIONES</div>
@@ -384,6 +397,13 @@
       <div class="sub-nav">
         <div class="sub-nav-btn active" data-mtsub="mtto-todos-partes-panel">PARTES</div>
         <div class="sub-nav-btn" data-mtsub="mtto-todos-informes-panel">INFORMES</div>
+      </div>
+
+      <div class="filtros-inline">
+        <div class="fi-group">
+          <label>Persona</label>
+          <input type="text" id="mtto-todos-persona" list="personas-mtto" placeholder="Escribir nombre..." autocomplete="off">
+        </div>
       </div>
 
       <div id="mtto-todos-partes-panel">
@@ -599,6 +619,20 @@
               <option value="en-proceso">En Proceso</option>
             </select>
           </div>
+          <div class="fi-group">
+            <label>Equipo</label>
+            <select id="filtro-equipo">
+              <option value="">Todos</option>
+              <option value="mtto1">Ledesma - Vidal</option>
+              <option value="mtto2">Cappelletti - Piedra</option>
+              <option value="mtto3">Girard - Liway</option>
+              <option value="mtto4">Speroni</option>
+            </select>
+          </div>
+          <div class="fi-group">
+            <label>Persona</label>
+            <input type="text" id="filtro-persona" list="personas-mtto" placeholder="Escribir nombre..." autocomplete="off">
+          </div>
           <button class="btn btn-sm" id="btn-filtrar">FILTRAR</button>
           <button class="btn btn-sm btn-outline" id="btn-limpiar">✕</button>
         </div>
@@ -627,11 +661,16 @@
           <label>Equipo</label>
           <select id="informes-filtro-usuario">
             <option value="">Todos</option>
-            <option value="mtto1">Ledesma - Cappelletti</option>
-            <option value="mtto2">Piedra - Liway</option>
-            <option value="mtto3">Girard - Vidal</option>
+            <option value="mtto1">Ledesma - Vidal</option>
+            <option value="mtto2">Cappelletti - Piedra</option>
+            <option value="mtto3">Girard - Liway</option>
+            <option value="mtto4">Speroni</option>
             <option value="Supervisor">Producción</option>
           </select>
+        </div>
+        <div class="fi-group">
+          <label>Persona</label>
+          <input type="text" id="informes-filtro-persona" list="personas-mtto" placeholder="Escribir nombre..." autocomplete="off">
         </div>
         <button class="btn btn-sm" id="informes-btn-filtrar">FILTRAR</button>
         <button class="btn btn-sm btn-outline" id="informes-btn-limpiar">✕</button>
