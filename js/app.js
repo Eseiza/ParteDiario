@@ -71,17 +71,45 @@ const state = {
 // ══ GRUPOS DE MANTENIMIENTO ══
 // Se agrupa por el campo "nombre" (el que efectivamente se guarda como "usuario"
 // en cada registro), no por el usuario de login.
-// Grupo 1: JuanManuel (Cappe) y Ignacio (Ledesma)
-// Grupo 2: Mateo (Piedra) y Matias (Liway)
-// Grupo 3: Manuel (Vidal) y Joaquin (Girard)
+// Grupo 1: Ignacio (Ledesma) y Manuel (Vidal)
+// Grupo 2: JuanManuel (Cappelletti) y Mateo (Piedra)
+// Grupo 3: Joaquin (Girard) y Matias (Liway)
+// Grupo 4: Javier (Speroni), solo
 const GROUPS = {
-    "Cappelletti":   ["Cappelletti", "Ledesma"],
-    "Ledesma": ["Cappelletti", "Ledesma"],
-    "Piedra":  ["Piedra", "Liway"],
-    "Liway":   ["Piedra", "Liway"],
-    "Vidal":   ["Vidal", "Girard"],
-    "Girard":  ["Vidal", "Girard"]
+    "Ledesma":     ["Ledesma", "Vidal"],
+    "Vidal":       ["Ledesma", "Vidal"],
+    "Cappelletti": ["Cappelletti", "Piedra"],
+    "Piedra":      ["Cappelletti", "Piedra"],
+    "Girard":      ["Girard", "Liway"],
+    "Liway":       ["Girard", "Liway"],
+    "Speroni":     ["Speroni"]
 };
+
+// Nombre completo de cada integrante (para poder buscar escribiendo)
+const NOMBRES_COMPLETOS = {
+    "Ledesma":     "Ignacio Ledesma",
+    "Vidal":       "Manuel Vidal",
+    "Cappelletti": "Juan Manuel Cappelletti",
+    "Piedra":      "Mateo Piedra",
+    "Girard":      "Joaquin Girard",
+    "Liway":       "Matias Liway",
+    "Speroni":     "Javier Speroni"
+};
+
+const _norm = t => (t || '').toString().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+
+// ¿Lo cargó la persona que se está escribiendo? Busca en el nombre, el nombre completo y el usuario de login.
+function coincidePersona(nombre, texto) {
+    const t = _norm(texto);
+    if (!t) return true;
+    const logins = Object.keys(USERS).filter(k => USERS[k].nombre === nombre);
+    const alias = [nombre, NOMBRES_COMPLETOS[nombre], ...logins];
+    return alias.some(a => _norm(a).includes(t));
+}
+
+function valorPersona(id) {
+    return document.getElementById(id)?.value || '';
+}
 
 // Todos los "nombre" (los que se guardan en cada registro como "usuario") del equipo de mantenimiento
 const ALL_MTTO_NOMBRES = Object.values(USERS).filter(u => u.role === 'mantenimiento').map(u => u.nombre);
@@ -100,19 +128,30 @@ function usuariosSegunAlcance() {
     return usuariosVisibles(); // 'grupo' (default)
 }
 
-// Equipos de mantenimiento para filtrar en el panel de admin (mtto1 / mtto2 / mtto3)
+// Equipos de mantenimiento para filtrar en el panel de admin (mtto1 / mtto2 / mtto3 / mtto4)
 const TEAMS = {
-    mtto1: ["Cappelletti", "Ledesma"],   // Grupo 1: JuanManuel e Ignacio
-    mtto2: ["Piedra", "Liway"],    // Grupo 2: Mateo y Matias
-    mtto3: ["Vidal", "Girard"]     // Grupo 3: Manuel y Joaquin
+    mtto1: ["Ledesma", "Vidal"],        // Grupo 1: Ignacio y Manuel
+    mtto2: ["Cappelletti", "Piedra"],   // Grupo 2: JuanManuel y Mateo
+    mtto3: ["Girard", "Liway"],         // Grupo 3: Joaquin y Matias
+    mtto4: ["Speroni"]                  // Grupo 4: Javier
 };
-const TEAM_LABELS = { mtto1: "Ledesma-Cappelletti", mtto2: "Piedra-Liway", mtto3: "Girard-Vidal" };
+const TEAM_LABELS = { mtto1: "Ledesma-Vidal", mtto2: "Cappelletti-Piedra", mtto3: "Girard-Liway", mtto4: "Speroni" };
 
 function equipoDe(nombre) {
     for (const key in TEAMS) {
         if (TEAMS[key].includes(nombre)) return TEAM_LABELS[key];
     }
     return null;
+}
+
+// Hora en que se cargó el registro (sale del timestamp guardado al crearlo)
+function horaCarga(ts) {
+    if (!ts) return '';
+    return new Date(ts).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false });
+}
+function fechaHoraCarga(o) {
+    const h = horaCarga(o.timestamp);
+    return h ? `${o.fechaCorta} ${h} hs` : o.fechaCorta;
 }
 
 // ══ FECHA ══
@@ -132,6 +171,14 @@ document.getElementById('historial-alcance')?.addEventListener('change', (e) => 
     state.alcanceHistorial = e.target.value;
     renderPartes();
     renderInformes();
+});
+
+// Escribir un nombre para ver lo que cargó cada uno (historial de mtto y vista de Javier)
+['historial-persona', 'mtto-todos-persona'].forEach(id => {
+    document.getElementById(id)?.addEventListener('input', () => {
+        renderPartes();
+        renderInformes();
+    });
 });
 
 document.getElementById('login-btn').addEventListener('click', () => {
@@ -246,6 +293,8 @@ function renderPartes() {
             visibles = permitidos
                 ? state.partesFiltrados.filter(p => permitidos.includes(p.usuario))
                 : state.partesFiltrados;
+            const persona = valorPersona('historial-persona');
+            if (persona) visibles = visibles.filter(p => coincidePersona(p.usuario, persona));
         }
         listCarga.innerHTML = buildPartesHtml(visibles);
     }
@@ -253,7 +302,12 @@ function renderPartes() {
 
     // Pestaña extra de Javier: todos los partes de mantenimiento, sin filtrar
     const listMttoTodos = document.getElementById('mtto-todos-partes-list');
-    if (listMttoTodos) listMttoTodos.innerHTML = buildPartesHtml(state.partesFiltrados);
+    if (listMttoTodos) {
+        const persona = valorPersona('mtto-todos-persona');
+        listMttoTodos.innerHTML = buildPartesHtml(persona
+            ? state.partesFiltrados.filter(p => coincidePersona(p.usuario, persona))
+            : state.partesFiltrados);
+    }
 }
 
 function buildPartesHtml(arr) {
@@ -276,7 +330,7 @@ function buildPartesHtml(arr) {
                 </div>
             </div>
             <div style="font-size:10px;color:var(--muted);margin:4px 0;font-family:var(--font-mono)">
-                ${p.fechaCorta} · TURNO ${(p.turno||'').toUpperCase()}
+                ${fechaHoraCarga(p)} · TURNO ${(p.turno||'').toUpperCase()}
             </div>
             <div style="font-size:13px;">${p.realizada}</div>
         </div>`;
@@ -414,7 +468,7 @@ function buildNovedadesHtml(arr) {
                 </div>
             </div>
             <div style="font-size:10px;color:var(--muted);margin:4px 0;font-family:var(--font-mono)">
-                ${n.fechaCorta} · TURNO ${(n.turno||'').toUpperCase()} · ${n.usuario}
+                ${fechaHoraCarga(n)} · TURNO ${(n.turno||'').toUpperCase()} · ${n.usuario}
             </div>
             <div style="font-size:13px;">${n.descripcion}</div>
             ${n.responsable ? `<div style="font-size:10px;color:var(--muted);margin-top:8px;font-family:var(--font-mono)">RESPONSABLE: ${n.responsable}</div>` : ''}
@@ -442,15 +496,22 @@ function renderInformes() {
     const listMtto = document.getElementById('mtto-informes-list');
     if (listMtto) {
         const permitidos = usuariosSegunAlcance();
-        const visibles = permitidos
+        let visibles = permitidos
             ? state.informes.filter(inf => permitidos.includes(inf.usuarioCreador))
             : state.informes;
+        const persona = valorPersona('historial-persona');
+        if (persona) visibles = visibles.filter(inf => coincidePersona(inf.usuarioCreador, persona));
         listMtto.innerHTML = buildInformesHtml(visibles, 'mtto');
     }
 
     // Pestaña extra de Javier: todos los informes, sin filtrar
     const listMttoTodos = document.getElementById('mtto-todos-informes-list');
-    if (listMttoTodos) listMttoTodos.innerHTML = buildInformesHtml(state.informes, 'mtto');
+    if (listMttoTodos) {
+        const persona = valorPersona('mtto-todos-persona');
+        listMttoTodos.innerHTML = buildInformesHtml(persona
+            ? state.informes.filter(inf => coincidePersona(inf.usuarioCreador, persona))
+            : state.informes, 'mtto');
+    }
 
     // Supervisor (Producción): ve todos los informes, salvo los de mantenimiento (no le corresponden)
     const listSup = document.getElementById('sup-informes-list');
@@ -549,6 +610,8 @@ document.getElementById('informes-btn-limpiar')?.addEventListener('click', () =>
     ['informes-filtro-desde','informes-filtro-hasta'].forEach(id => document.getElementById(id).value = '');
     const sel = document.getElementById('informes-filtro-usuario');
     if (sel) sel.value = '';
+    const per = document.getElementById('informes-filtro-persona');
+    if (per) per.value = '';
     state.informesFiltrados = [...state.informes];
     renderInformesVis();
 });
@@ -558,6 +621,7 @@ function aplicarFiltrosInformes() {
     const hasta   = document.getElementById('informes-filtro-hasta').value;
     const usuario = document.getElementById('informes-filtro-usuario')?.value || '';
     const equipo  = TEAMS[usuario] || null;
+    const persona = valorPersona('informes-filtro-persona');
 
     state.informesFiltrados = state.informes.filter(inf => {
         const fecha = new Date(inf.fechaCreacion || inf.timestamp);
@@ -568,10 +632,12 @@ function aplicarFiltrosInformes() {
         } else if (usuario && inf.usuarioCreador !== usuario) {
             return false;
         }
+        if (persona && !coincidePersona(inf.usuarioCreador, persona)) return false;
         return true;
     });
     renderInformesVis();
 }
+document.getElementById('informes-filtro-persona')?.addEventListener('input', aplicarFiltrosInformes);
 
 // ══ MÓDULO INFORME (compartido entre mantenimiento y supervisor) ══
 // Activa una pestaña buscando el botón de navegación por su atributo data-*
@@ -1289,9 +1355,10 @@ document.getElementById('btn-cancelar-novedad')?.addEventListener('click', () =>
 
 // ══ FILTROS ══
 document.getElementById('btn-filtrar')?.addEventListener('click', aplicarFiltros);
+document.getElementById('filtro-persona')?.addEventListener('input', aplicarFiltros);
 document.getElementById('btn-limpiar')?.addEventListener('click', () => {
     ['filtro-desde','filtro-hasta'].forEach(id => document.getElementById(id).value = '');
-    ['filtro-sector','filtro-estado'].forEach(id => document.getElementById(id).value = '');
+    ['filtro-sector','filtro-estado','filtro-equipo','filtro-persona'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
     state.partesFiltrados = [...state.partes];
     renderPartes(); actualizarKpis(); renderSidebar(); renderCharts();
 });
@@ -1301,12 +1368,16 @@ function aplicarFiltros() {
     const hasta  = document.getElementById('filtro-hasta').value;
     const sector = document.getElementById('filtro-sector').value;
     const estado = document.getElementById('filtro-estado')?.value || '';
+    const equipo  = TEAMS[document.getElementById('filtro-equipo')?.value] || null;
+    const persona = valorPersona('filtro-persona');
 
     state.partesFiltrados = state.partes.filter(p => {
         const fecha = new Date(p.timestamp);
         if (desde && fecha < new Date(desde)) return false;
         if (hasta && fecha > new Date(hasta + 'T23:59:59')) return false;
         if (sector && p.sector !== sector) return false;
+        if (equipo && !equipo.includes(p.usuario)) return false;
+        if (persona && !coincidePersona(p.usuario, persona)) return false;
         if (estado) {
             const norm = (p.estado === 'en-progreso') ? 'en-proceso' : p.estado;
             if (norm !== estado) return false;
@@ -1443,7 +1514,7 @@ window.verParte = (id) => {
         'en-proceso': 'EN PROCESO', 'en-progreso': 'EN PROCESO'
     };
     document.getElementById('modal-sector').textContent      = p.sector;
-    document.getElementById('modal-meta').textContent        = `${p.fechaCorta} · Por ${p.usuario}`;
+    document.getElementById('modal-meta').textContent        = `${fechaHoraCarga(p)} · Por ${p.usuario}`;
     document.getElementById('modal-realizada').textContent   = p.realizada;
     document.getElementById('modal-responsable').textContent = p.solicitante || '—';
     document.getElementById('modal-solicitada').textContent  = textoParo(p);
@@ -1537,7 +1608,7 @@ window.verNovedad = (id) => {
     const tipoLabel     = { problema:'⚠ PROBLEMA', observacion:'👁 OBSERVACIÓN', urgente:'🔴 URGENTE' };
     const resueltoLabel = { si: 'Sí, se resolvió', no: 'No se resolvió', 'en-curso': 'Se inició pero no se terminó' };
     document.getElementById('modal-nov-sector').textContent   = n.sector;
-    document.getElementById('modal-nov-meta').textContent     = `${n.fechaCorta} · Por ${n.usuario}`;
+    document.getElementById('modal-nov-meta').textContent     = `${fechaHoraCarga(n)} · Por ${n.usuario}`;
     document.getElementById('modal-nov-desc').textContent     = n.descripcion;
     document.getElementById('modal-nov-resp').textContent     = n.responsable || '—';
     document.getElementById('modal-nov-paro-produccion').textContent = textoParo(n);
