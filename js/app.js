@@ -27,7 +27,7 @@ const COL_ORDENES   = "ordenesTrabajo";
 const USERS = {
     "mtto":       { password: "mtto12345",  role: "mantenimiento", nombre: "mtto" },
     "Guillermo":       { password: "Guille1234",  role: "mantenimiento", nombre: "Guillermo" },
-    "Javier":       { password: "mtto12345",  role: "mantenimiento", nombre: "Speroni" },
+    "Javier":       { password: "mtto12345",  role: "mantenimiento", roles: ["mantenimiento", "visualizador"], nombre: "Speroni" },
     "Joaquin":       { password: "mttoRomero",  role: "mantenimiento", nombre: "Girard" },
     "Manuel":       { password: "mttoRomero",  role: "mantenimiento", nombre: "Vidal" },
     "Matias":       { password: "mttoRomero",  role: "mantenimiento", nombre: "Liway" },
@@ -181,31 +181,44 @@ document.getElementById('historial-alcance')?.addEventListener('change', (e) => 
     });
 });
 
-document.getElementById('login-btn').addEventListener('click', () => {
-    const username = document.getElementById('login-user').value.trim();
-    const pass     = document.getElementById('login-pass').value.trim();
-    const user     = USERS[username];
+// Roles con los que puede entrar un usuario (Javier: mantenimiento y visualizador)
+function rolesDe(user) {
+    return user.roles || [user.role];
+}
 
-    if (!user || user.password !== pass || user.role !== state.role) {
-        showToast('Acceso denegado', true); return;
-    }
+function cortarSuscripcionesDeVista() {
+    ['unsub', 'unsubNov', 'unsubInformes'].forEach(k => {
+        if (typeof state[k] === 'function') state[k]();
+        state[k] = null;
+    });
+}
 
+// Muestra la pantalla del rol indicado y arranca sus suscripciones.
+// También se usa para cambiar de vista sin cerrar sesión.
+function entrarVista(role, user, username) {
+    cortarSuscripcionesDeVista();
+    state.role = role;
     state.currentUser = user.nombre;
     state.username = username;
-    document.getElementById('screen-login').style.display = 'none';
+    ['screen-login', 'screen-carga', 'screen-supervisor', 'screen-vis']
+        .forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'none'; });
 
-    if (state.role === 'mantenimiento') {
+    const puedeCambiar = rolesDe(user).length > 1;
+
+    if (role === 'mantenimiento') {
         document.getElementById('screen-carga').style.display = 'block';
         document.getElementById('carga-nombre').textContent = user.nombre;
         if (state.username === 'Javier') {
             const navTodos = document.getElementById('nav-mtto-todos');
             if (navTodos) navTodos.classList.remove('hidden-tab');
         }
+        const btn = document.getElementById('btn-vista-visualizador');
+        if (btn) btn.style.display = puedeCambiar ? '' : 'none';
         suscribirPartes();
         suscribirInformes();
         suscribirNovedadesMtto();
 
-    } else if (state.role === 'supervisor') {
+    } else if (role === 'supervisor') {
         document.getElementById('screen-supervisor').style.display = 'block';
         document.getElementById('sup-nombre').textContent = user.nombre;
         suscribirNovedadesSup();
@@ -214,6 +227,8 @@ document.getElementById('login-btn').addEventListener('click', () => {
     } else {
         document.getElementById('screen-vis').style.display = 'block';
         document.getElementById('vis-nombre').textContent = user.nombre;
+        const btn = document.getElementById('btn-vista-mantenimiento');
+        if (btn) btn.style.display = puedeCambiar ? '' : 'none';
         suscribirPartes();
         suscribirNovedadesVis();
         suscribirInformes();
@@ -223,7 +238,26 @@ document.getElementById('login-btn').addEventListener('click', () => {
         suscribirRegistroOT();
         plSuscribir();
     }
+    window.scrollTo(0, 0);
+}
+
+document.getElementById('login-btn').addEventListener('click', () => {
+    const username = document.getElementById('login-user').value.trim();
+    const pass     = document.getElementById('login-pass').value.trim();
+    const user     = USERS[username];
+
+    if (!user || user.password !== pass || !rolesDe(user).includes(state.role)) {
+        showToast('Acceso denegado', true); return;
+    }
+    entrarVista(state.role, user, username);
 });
+
+// Botón del perfil para pasar de una vista a la otra (solo usuarios con más de un rol)
+window.cambiarVista = (role) => {
+    const user = USERS[state.username];
+    if (!user || !rolesDe(user).includes(role) || state.role === role) return;
+    entrarVista(role, user, state.username);
+};
 
 // ══ FIRESTORE: PARTES ══
 function suscribirPartes() {
