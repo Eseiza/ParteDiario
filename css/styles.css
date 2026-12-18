@@ -280,6 +280,7 @@ select { cursor: pointer; }
   transition: .2s; border-radius: var(--r-sm);
 }
 .btn-logout:hover { border-color: var(--accent); color: var(--accent); }
+.btn-cambiar-vista { border-color: var(--accent2); color: var(--accent2); margin-right: 6px; }
 
 /* ══ PANELES ══ */
 .vis-panel { display: none; width: 100%; }
